@@ -22,6 +22,7 @@ import { GradeBadge } from "@/components/GradeBadge";
 import { PageFormModal } from "@/components/PageFormModal";
 import { useScoreRunner } from "@/lib/useScoreRunner";
 import type { LandingPage, Device } from "@/lib/types";
+import { formatTemplate } from "@/lib/shopify-template";
 
 const FIELD_CLASS =
   "rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm text-white placeholder:text-slate-500 outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20 transition";
@@ -82,7 +83,10 @@ export default function PagesListPage() {
       return;
     }
     setSyncMsg(
-      `Synced — ${data.upserted} active page(s) updated, ${data.deactivated} marked inactive.`
+      `Synced — ${data.upserted} active page(s) updated, ${data.deactivated} marked inactive, ${data.templatesDetected ?? 0} template(s) detected` +
+        (data.templateFailures?.length
+          ? ` (${data.templateFailures.length} page(s) couldn't be read).`
+          : ".")
     );
     load();
   }
@@ -162,7 +166,7 @@ export default function PagesListPage() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
             <input
               className={`${FIELD_CLASS} w-full pl-9`}
-              placeholder="Search campaign, ad set, product, theme, URL…"
+              placeholder="Search campaign, ad set, product, theme, template, URL…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -249,6 +253,7 @@ export default function PagesListPage() {
                 </th>
                 <th className="px-2 py-3 font-medium">Landing page</th>
                 <th className="px-2 py-3 font-medium">Campaign</th>
+                <th className="px-2 py-3 font-medium">Template</th>
                 <th className="px-2 py-3 font-medium">Status</th>
                 <th className="px-2 py-3 font-medium">Mobile</th>
                 <th className="px-2 py-3 font-medium">Desktop</th>
@@ -289,6 +294,9 @@ export default function PagesListPage() {
                   </td>
                   <td className="px-2 py-3 text-slate-400 max-w-[160px] truncate">
                     {p.campaign_name || "—"}
+                  </td>
+                  <td className="px-2 py-3 text-slate-400 max-w-[200px] truncate">
+                    {formatTemplate(p.template_type, p.template_name) || "—"}
                   </td>
                   <td className="px-2 py-3">
                     <StatusBadge status={p.status} />
@@ -365,6 +373,11 @@ export default function PagesListPage() {
                 <div className="text-xs text-slate-500 truncate mt-0.5">
                   {p.campaign_name || "Manual entry"}
                 </div>
+                {formatTemplate(p.template_type, p.template_name) && (
+                  <div className="text-xs text-slate-500 truncate">
+                    {formatTemplate(p.template_type, p.template_name)}
+                  </div>
+                )}
               </div>
               <StatusBadge status={p.status} />
             </div>
