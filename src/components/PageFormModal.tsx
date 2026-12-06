@@ -9,17 +9,22 @@ const FIELD_CLASS =
   "w-full rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm text-white placeholder:text-slate-500 outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20 transition";
 const LABEL_CLASS = "block text-xs font-medium text-slate-400 mb-1.5";
 
-export function PageFormModal({
-  open,
-  onClose,
-  onSaved,
-  initial,
-}: {
+type PageFormModalProps = {
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
   initial?: Partial<LandingPage> & { id?: string };
-}) {
+};
+
+// The form is mounted only while the modal is open, so every open starts
+// from the page's current data (a form kept mounted would hold on to the
+// values from the first render — e.g. empty fields, or a previously edited page).
+export function PageFormModal(props: PageFormModalProps) {
+  if (!props.open) return null;
+  return <PageForm key={props.initial?.id ?? "new"} {...props} />;
+}
+
+function PageForm({ open, onClose, onSaved, initial }: PageFormModalProps) {
   const isEdit = Boolean(initial?.id);
   const [form, setForm] = useState({
     campaign_name: initial?.campaign_name || "",
@@ -184,7 +189,7 @@ export function PageFormModal({
             <label className={LABEL_CLASS}>
               Template name{" "}
               <span className="text-slate-600">
-                (Shopify .liquid template file, e.g. page.cane-promo)
+                (leave blank to auto-detect from the page, e.g. ai-cane)
               </span>
             </label>
             <input
