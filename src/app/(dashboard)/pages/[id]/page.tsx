@@ -27,6 +27,28 @@ import { PageFormModal } from "@/components/PageFormModal";
 import { useScoreRunner } from "@/lib/useScoreRunner";
 import type { LandingPage, ScoreRecord } from "@/lib/types";
 import { formatTemplate } from "@/lib/shopify-template";
+import { RunnerNotes } from "@/components/RunnerNotes";
+
+function ReportLink({
+  score,
+  label = "GTmetrix ↗",
+}: {
+  score: ScoreRecord;
+  label?: string;
+}) {
+  const url = score.raw?.report_url;
+  if (!url) return <span className="text-slate-600">—</span>;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className="text-emerald-400 hover:text-emerald-300 whitespace-nowrap"
+    >
+      {label}
+    </a>
+  );
+}
 
 function fmtMs(ms: number | null) {
   if (ms == null) return "—";
@@ -227,6 +249,11 @@ export default function PageDetail({
               </div>
             </dl>
           )}
+          {latestMobile && (
+            <div className="mt-3 text-xs">
+              <ReportLink score={latestMobile} label="View GTmetrix report" />
+            </div>
+          )}
         </Card>
 
         <Card className="p-5">
@@ -298,18 +325,24 @@ export default function PageDetail({
               </div>
             </dl>
           )}
+          {latestDesktop && (
+            <div className="mt-3 text-xs">
+              <ReportLink score={latestDesktop} label="View GTmetrix report" />
+            </div>
+          )}
         </Card>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex flex-col items-end gap-2">
         <Button
           variant="primary"
           onClick={() => run(["mobile", "desktop"])}
           loading={runner.running}
         >
           <Zap className="h-4 w-4" />
-          Run both
+          {runner.running ? "Running on GTmetrix…" : "Run both"}
         </Button>
+        <RunnerNotes errors={runner.errors} creditsLeft={runner.creditsLeft} />
       </div>
 
       <Card className="p-5">
@@ -328,6 +361,7 @@ export default function PageDetail({
                   <th className="py-2 pr-4 font-medium">Structure</th>
                   <th className="py-2 pr-4 font-medium">LCP</th>
                   <th className="py-2 pr-4 font-medium">TBT</th>
+                  <th className="py-2 pr-4 font-medium">Report</th>
                 </tr>
               </thead>
               <tbody>
@@ -353,6 +387,9 @@ export default function PageDetail({
                     </td>
                     <td className="py-2 pr-4 text-slate-400">
                       {fmtMs(s.tbt_ms)}
+                    </td>
+                    <td className="py-2 pr-4">
+                      <ReportLink score={s} />
                     </td>
                   </tr>
                 ))}
