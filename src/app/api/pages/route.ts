@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { detectShopifyTemplate } from "@/lib/shopify-template";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
   if (product) query = query.eq("product", product);
   if (search) {
     query = query.or(
-      `campaign_name.ilike.%${search}%,ad_set_name.ilike.%${search}%,product.ilike.%${search}%,theme.ilike.%${search}%,url.ilike.%${search}%`
+      `campaign_name.ilike.%${search}%,ad_set_name.ilike.%${search}%,product.ilike.%${search}%,theme.ilike.%${search}%,template_name.ilike.%${search}%,url.ilike.%${search}%`
     );
   }
 
@@ -49,6 +50,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "URL is required" }, { status: 400 });
   }
 
+  // Fill the Shopify template from the live page unless one was entered.
+  const detected =
+    body.template_type || body.template_name
+      ? null
+      : await detectShopifyTemplate(body.url);
+
   const { data, error } = await supabase
     .from("landing_pages")
     .insert({
@@ -62,8 +69,8 @@ export async function POST(request: Request) {
       manager: body.manager || null,
       promo_code: body.promo_code || null,
       lp_code: body.lp_code || null,
-      template_type: body.template_type || null,
-      template_name: body.template_name || null,
+      template_type: body.template_type || detected?.template_type || null,
+      template_name: body.template_name || detected?.template_name || null,
       notes: body.notes || null,
       source: "manual",
     })
