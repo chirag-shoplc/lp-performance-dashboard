@@ -46,4 +46,5 @@ export interface ScoreRecord {
   speed_index_ms: number | null;
   ran_at: string;
   ran_by: string | null;
+  raw?: { provider?: string; report_url?: string | null } | null;
 }
