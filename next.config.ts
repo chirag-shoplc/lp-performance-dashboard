@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  /* This whole app is an authenticated, database-backed dashboard — every
+     route is inherently dynamic per-user, so Next's static "Cache
+     Components" model (which needs explicit Suspense boundaries around any
+     dynamic data) isn't a fit here. */
   turbopack: {
     rules: {
       "*.css": {
