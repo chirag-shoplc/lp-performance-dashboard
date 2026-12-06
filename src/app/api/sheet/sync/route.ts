@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { fetchActiveLandingPagesFromSheet } from "@/lib/google-sheets";
+import {
+  detectShopifyTemplate,
+  mapWithConcurrency,
+} from "@/lib/shopify-template";
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 export async function POST() {
   const supabase = await createClient();
@@ -32,7 +36,7 @@ export async function POST() {
   const { error: upsertError, data: upserted } = await supabase
     .from("landing_pages")
     .upsert(rows, { onConflict: "sheet_row_key" })
-    .select("id");
+    .select("id, url");
 
   if (upsertError) {
     return NextResponse.json({ error: upsertError.message }, { status: 500 });
@@ -57,8 +61,29 @@ export async function POST() {
     );
   }
 
+  // Read each active page's Shopify template from its <body> (template-*
+  // class + data-template attribute). Only overwrite when detection works,
+  // so a page that fails to load keeps whatever template it had.
+  let templatesDetected = 0;
+  const templateFailures: string[] = [];
+  await mapWithConcurrency(upserted ?? [], 8, async (p) => {
+    const detected = await detectShopifyTemplate(p.url);
+    if (!detected) {
+      templateFailures.push(p.url);
+      return;
+    }
+    const { error } = await supabase
+      .from("landing_pages")
+      .update(detected)
+      .eq("id", p.id);
+    if (error) templateFailures.push(p.url);
+    else templatesDetected++;
+  });
+
   return NextResponse.json({
     upserted: upserted?.length ?? rows.length,
     deactivated: deactivated?.length ?? 0,
+    templatesDetected,
+    templateFailures,
   });
 }
