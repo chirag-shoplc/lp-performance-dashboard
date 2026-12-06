@@ -108,14 +108,75 @@ async function toError(res: Response): Promise<GTmetrixError> {
   );
 }
 
-export function testAttributes(url: string, device: Device) {
+interface GTmetrixLocation {
+  id: string;
+  name: string;
+  region: string;
+  hasAccess: boolean;
+}
+
+let locationsCache: { at: number; list: GTmetrixLocation[] } | null = null;
+
+async function listLocations(): Promise<GTmetrixLocation[]> {
+  if (locationsCache && Date.now() - locationsCache.at < 60 * 60_000) {
+    return locationsCache.list;
+  }
+  const res = await request("/locations");
+  if (!res.ok) throw await toError(res);
+  const body = await res.json();
+  const list: GTmetrixLocation[] = (body?.data ?? []).map(
+    (l: { id: string; attributes?: Record<string, unknown> }) => ({
+      id: String(l.id),
+      name: String(l.attributes?.name ?? ""),
+      region: String(l.attributes?.region ?? ""),
+      hasAccess: l.attributes?.account_has_access !== false,
+    })
+  );
+  locationsCache = { at: Date.now(), list };
+  return list;
+}
+
+/**
+ * GTMETRIX_LOCATION may be a location ID ("2") or a name ("London",
+ * "Mumbai, India"). Names are matched against GTmetrix's location list.
+ * Returns null when unset, so GTmetrix uses the account's default location.
+ */
+export async function resolveLocation(
+  value = process.env.GTMETRIX_LOCATION
+): Promise<string | null> {
+  const wanted = (value ?? "").trim();
+  if (!wanted) return null;
+  if (/^\d+$/.test(wanted)) return wanted;
+
+  const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const w = norm(wanted);
+  const usable = (await listLocations()).filter((l) => l.hasAccess);
+  const match =
+    usable.find((l) => norm(l.name) === w) ||
+    usable.find((l) => norm(l.name).startsWith(w)) ||
+    usable.find((l) => norm(l.name).includes(w));
+  if (!match) {
+    throw new GTmetrixError(
+      `GTMETRIX_LOCATION "${wanted}" doesn't match a GTmetrix test location on your plan. ` +
+        `Use one of: ${usable.map((l) => `${l.name} (${l.id})`).join(", ")}.`,
+      400,
+      false,
+      true
+    );
+  }
+  return match.id;
+}
+
+export function testAttributes(
+  url: string,
+  device: Device,
+  locationId: string | null = null
+) {
   const attributes: Record<string, string | number> = {
     url,
     report: "lighthouse",
   };
-  if (process.env.GTMETRIX_LOCATION) {
-    attributes.location = process.env.GTMETRIX_LOCATION;
-  }
+  if (locationId) attributes.location = locationId;
   if (device === "mobile") {
     attributes.simulate_device =
       process.env.GTMETRIX_MOBILE_DEVICE || DEFAULT_MOBILE_DEVICE;
@@ -136,7 +197,10 @@ export async function startTest(
     method: "POST",
     headers: { "Content-Type": JSON_API },
     body: JSON.stringify({
-      data: { type: "test", attributes: testAttributes(url, device) },
+      data: {
+        type: "test",
+        attributes: testAttributes(url, device, await resolveLocation()),
+      },
     }),
   });
   if (res.status !== 202 && res.status !== 200) throw await toError(res);
