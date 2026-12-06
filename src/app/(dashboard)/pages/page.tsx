@@ -23,6 +23,7 @@ import { PageFormModal } from "@/components/PageFormModal";
 import { useScoreRunner } from "@/lib/useScoreRunner";
 import type { LandingPage, Device } from "@/lib/types";
 import { formatTemplate } from "@/lib/shopify-template";
+import { RunnerNotes } from "@/components/RunnerNotes";
 
 const FIELD_CLASS =
   "rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm text-white placeholder:text-slate-500 outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/20 transition";
@@ -210,7 +211,7 @@ export default function PagesListPage() {
               variant="primary"
               onClick={runSelected}
               loading={runner.running}
-              title="Run GTmetrix-style score for the selected (or all visible) pages"
+              title="Run GTmetrix tests for the selected (or all visible) pages"
             >
               <Zap className="h-4 w-4" />
               {selected.size ? `Run (${selected.size})` : "Run all"}
@@ -228,12 +229,19 @@ export default function PagesListPage() {
                 }}
               />
             </div>
-            <span className="text-xs text-slate-400 whitespace-nowrap">
+            <span className="text-xs text-slate-400 whitespace-nowrap max-w-[50%] truncate">
               {runner.progress.done}/{runner.progress.total}
-              {runner.currentLabel ? ` · ${runner.currentLabel}` : ""}
+              {runner.currentLabel ? ` · Testing ${runner.currentLabel}` : ""}
             </span>
+            <button
+              onClick={runner.cancel}
+              className="text-xs text-slate-500 hover:text-slate-300"
+            >
+              Stop
+            </button>
           </div>
         )}
+        <RunnerNotes errors={runner.errors} creditsLeft={runner.creditsLeft} />
       </Card>
 
       {/* Desktop table */}
