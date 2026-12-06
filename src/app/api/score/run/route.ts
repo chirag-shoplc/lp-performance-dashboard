@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { runPageSpeed, type Device } from "@/lib/pagespeed";
+import { detectShopifyTemplate } from "@/lib/shopify-template";
 
 export const maxDuration = 60;
 
@@ -34,6 +35,16 @@ export async function POST(request: Request) {
   if (pageError || !page) {
     return NextResponse.json({ error: "Page not found" }, { status: 404 });
   }
+
+  // Refresh the page's Shopify template alongside its scores (runs while
+  // PageSpeed works, so it adds no time).
+  const templateRefresh = detectShopifyTemplate(page.url).then(
+    async (detected) => {
+      if (detected) {
+        await supabase.from("landing_pages").update(detected).eq("id", page.id);
+      }
+    }
+  );
 
   const results: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
@@ -69,5 +80,6 @@ export async function POST(request: Request) {
     }
   }
 
+  await templateRefresh.catch(() => {});
   return NextResponse.json({ results, errors });
 }
