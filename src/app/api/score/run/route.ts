@@ -1,10 +1,18 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { runPageSpeed, type Device } from "@/lib/pagespeed";
+import { GTmetrixError, startTest, type Device } from "@/lib/gtmetrix";
 import { detectShopifyTemplate } from "@/lib/shopify-template";
 
-export const maxDuration = 60;
+export const maxDuration = 30;
 
+export type StartedJob =
+  | { device: Device; testId: string }
+  | { device: Device; error: string; retryable: boolean; fatal: boolean };
+
+/**
+ * Queues one GTmetrix test per requested device and returns their test ids
+ * right away. The browser then polls /api/score/poll until each completes.
+ */
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -36,8 +44,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Page not found" }, { status: 404 });
   }
 
-  // Refresh the page's Shopify template alongside its scores (runs while
-  // PageSpeed works, so it adds no time).
+  // Refresh the page's Shopify template alongside the test.
   const templateRefresh = detectShopifyTemplate(page.url).then(
     async (detected) => {
       if (detected) {
@@ -46,40 +53,28 @@ export async function POST(request: Request) {
     }
   );
 
-  const results: Record<string, unknown> = {};
-  const errors: Record<string, string> = {};
-
-  // Sequential, not parallel: PSI rate-limits aggressively per-key, and
-  // running both devices for one page back-to-back is plenty fast already.
+  const jobs: StartedJob[] = [];
+  let creditsLeft: number | null = null;
   for (const device of devices) {
     try {
-      const result = await runPageSpeed(page.url, device);
-      const { data: inserted, error: insertError } = await supabase
-        .from("scores")
-        .insert({
-          landing_page_id: page.id,
-          device,
-          performance_score: result.performanceScore,
-          structure_score: result.structureScore,
-          grade: result.grade,
-          lcp_ms: result.metrics.lcp,
-          cls: result.metrics.cls,
-          tbt_ms: result.metrics.tbt,
-          fcp_ms: result.metrics.fcp,
-          speed_index_ms: result.metrics.si,
-          ttfb_ms: result.metrics.ttfb,
-          ran_by: user.id,
-        })
-        .select()
-        .single();
-
-      if (insertError) throw new Error(insertError.message);
-      results[device] = inserted;
+      const started = await startTest(page.url, device);
+      jobs.push({ device, testId: started.testId });
+      creditsLeft = started.creditsLeft ?? creditsLeft;
     } catch (err) {
-      errors[device] = err instanceof Error ? err.message : "Score run failed";
+      const e =
+        err instanceof GTmetrixError
+          ? err
+          : new GTmetrixError(String(err), 500, false, false);
+      jobs.push({
+        device,
+        error: e.message,
+        retryable: e.retryable,
+        fatal: e.fatal,
+      });
+      if (e.fatal) break; // no point trying the other device
     }
   }
 
   await templateRefresh.catch(() => {});
-  return NextResponse.json({ results, errors });
+  return NextResponse.json({ jobs, creditsLeft });
 }
