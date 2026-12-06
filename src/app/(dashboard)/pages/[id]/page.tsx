@@ -26,6 +26,7 @@ import { GradeBadge } from "@/components/GradeBadge";
 import { PageFormModal } from "@/components/PageFormModal";
 import { useScoreRunner } from "@/lib/useScoreRunner";
 import type { LandingPage, ScoreRecord } from "@/lib/types";
+import { formatTemplate } from "@/lib/shopify-template";
 
 function fmtMs(ms: number | null) {
   if (ms == null) return "—";
@@ -146,10 +147,9 @@ export default function PageDetail({
         {page.manager && <Pill>Manager: {page.manager}</Pill>}
         {page.promo_code && <Pill>Promo: {page.promo_code}</Pill>}
         {page.lp_code && <Pill>LP code: {page.lp_code}</Pill>}
-        {page.template_type && (
+        {formatTemplate(page.template_type, page.template_name) && (
           <Pill>
-            Template: {page.template_type}
-            {page.template_name ? ` — ${page.template_name}` : ""}
+            Template: {formatTemplate(page.template_type, page.template_name)}
           </Pill>
         )}
         {page.source === "sheet" && <Pill>Synced from Sheet</Pill>}
